@@ -18,3 +18,8 @@ local.properties
 # Eclipse project files
 .classpath
 .project
+
+# Maven build output
+target/
+mrt.jar
+test/*.txt_new
