@@ -18,12 +18,17 @@ public class ASPathLimit implements Attribute {
 	protected final AS origAS;
 
 	public ASPathLimit(byte[] buffer) throws AttributeException {
-		Objects.requireNonNull(buffer, "buffer");
-		if (buffer.length != 5) {
-			throw new AttributeException("AS_PATH Limit attribute length (%d != 5)", buffer.length);
+		this(Objects.requireNonNull(buffer, "buffer"), 0, buffer.length);
+	}
+
+	ASPathLimit(byte[] record, int offset, int length) throws AttributeException {
+		Objects.requireNonNull(record, "record");
+		Objects.checkFromIndexSize(offset, length, record.length);
+		if (length != 5) {
+			throw new AttributeException("AS_PATH Limit attribute length (%d != 5)", length);
 		}
-		this.limit = RecordAccess.getU8(buffer, 0);
-		this.origAS = new AS(RecordAccess.getBytes(buffer, 1, 4));
+		this.limit = RecordAccess.getU8(record, offset);
+		this.origAS = new AS(RecordAccess.getU32(record, offset + 1));
 	}
 
 	@Override

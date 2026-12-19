@@ -24,26 +24,34 @@ public class Aggregator implements Attribute {
 	}
 
 	public Aggregator(byte[] buffer) throws AttributeException, UnknownHostException {
-		this(buffer, 2);
+		this(Objects.requireNonNull(buffer, "buffer"), 0, buffer.length, 2);
 	}
 
 	public Aggregator(byte[] buffer, int size) throws AttributeException, UnknownHostException {
-		Objects.requireNonNull(buffer, "buffer");
+		this(Objects.requireNonNull(buffer, "buffer"), 0, buffer.length, size);
+	}
+
+	Aggregator(byte[] record, int offset, int length, int size)
+			throws AttributeException, UnknownHostException {
+		Objects.requireNonNull(record, "record");
+		Objects.checkFromIndexSize(offset, length, record.length);
 		if (size != 2 && size != 4) {
 			throw new AttributeException("Aggregator AS size must be 2 or 4 (got %d)", size);
 		}
 		this.asSize = size;
-		decode(buffer);
+		decode(record, offset, length);
 	}
 
-	private void decode(byte[] buffer) throws AttributeException, UnknownHostException {
-		int len = buffer.length;
+	private void decode(byte[] record, int offset, int len) throws AttributeException, UnknownHostException {
 		if ((len - asSize != 4) && (len - asSize != 16)) {
 			throw new AttributeException("Aggregator with %d bytes (must be %d or %d)",
 					len, 4 + asSize, 16 + asSize);
 		}
-		aggregatorAS = new AS(RecordAccess.getBytes(buffer, 0, asSize));
-		byte[] aip = RecordAccess.getBytes(buffer, asSize, len - asSize);
+		long asn = (asSize == 2)
+				? RecordAccess.getU16(record, offset)
+				: RecordAccess.getU32(record, offset);
+		aggregatorAS = new AS(asn);
+		byte[] aip = RecordAccess.getBytes(record, offset + asSize, len - asSize);
 		aggregatorIP = InetAddress.getByAddress(aip);
 	}
 

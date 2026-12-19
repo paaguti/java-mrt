@@ -217,16 +217,14 @@ class AdditionalCoverageTest {
 				new PrintStream(outCli), new PrintStream(errCli)));
 		assertTrue(outCli.toString().contains("File not found:"));
 
-		// Unsupported subtypes throw BGPFileReaderException
-		for (int sub : new int[]{MRTConstants.RIB_GENERIC, MRTConstants.RIB_IPV4_MULTICAST, 99}) {
-			ByteArrayOutputStream bad = new ByteArrayOutputStream();
-			DataOutputStream db = new DataOutputStream(bad);
-			writeHeader(db, 1, MRTConstants.TABLE_DUMP_v2, sub, 2);
-			db.writeShort(0);
-			db.flush();
-			try (BGPFileReader r = new BGPFileReader(new ByteArrayInputStream(bad.toByteArray()))) {
-				assertThrows(BGPFileReaderException.class, r::readNext);
-			}
+		// Unsupported TABLE_DUMP_V2 subtype throws BGPFileReaderException
+		ByteArrayOutputStream bad = new ByteArrayOutputStream();
+		DataOutputStream db = new DataOutputStream(bad);
+		writeHeader(db, 1, MRTConstants.TABLE_DUMP_v2, 99, 2);
+		db.writeShort(0);
+		db.flush();
+		try (BGPFileReader r = new BGPFileReader(new ByteArrayInputStream(bad.toByteArray()))) {
+			assertThrows(BGPFileReaderException.class, r::readNext);
 		}
 
 		// Unknown TABLE_DUMP subtype

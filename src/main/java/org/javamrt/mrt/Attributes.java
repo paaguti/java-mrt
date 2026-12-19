@@ -15,7 +15,7 @@ import org.javamrt.utils.Debug;
 import org.javamrt.utils.RecordAccess;
 
 /**
- * Container and decoder for BGP path attributes in UPDATE and TABLE_DUMP records.
+ * Container and zero-copy slice decoder for BGP path attributes in UPDATE and TABLE_DUMP records.
  */
 public class Attributes {
 	private static final NextHop DEFAULT_NEXT_HOP = new NextHop();
@@ -87,7 +87,6 @@ public class Attributes {
 						len, dato, end);
 			}
 
-			byte[] buffer = RecordAccess.getBytes(record, dato, len);
 			here = dato + len;
 
 			if (Debug.compileDebug) {
@@ -96,21 +95,34 @@ public class Attributes {
 			}
 
 			switch (type) {
-				case MRTConstants.AS_PATH -> attributes[MRTConstants.ATTRIBUTE_AS_PATH] = new ASPath(buffer, attrBytes);
-				case MRTConstants.ORIGIN -> attributes[MRTConstants.ATTRIBUTE_ORIGIN] = new AttrOrigin(buffer);
-				case MRTConstants.NEXT_HOP -> attributes[MRTConstants.ATTRIBUTE_NEXT_HOP] = new NextHop(buffer);
-				case MRTConstants.LOCAL_PREF -> attributes[MRTConstants.ATTRIBUTE_LOCAL_PREF] = new LocalPref(buffer);
-				case MRTConstants.MULTI_EXIT -> attributes[MRTConstants.ATTRIBUTE_MULTI_EXIT] = new Med(buffer);
-				case MRTConstants.COMMUNITY -> attributes[MRTConstants.ATTRIBUTE_COMMUNITY] = new Community(buffer);
-				case MRTConstants.ATOMIC_AGGREGATE -> attributes[MRTConstants.ATTRIBUTE_ATOMIC_AGGREGATE] = new AtomAggr();
-				case MRTConstants.AGGREGATOR -> attributes[MRTConstants.ATTRIBUTE_AGGREGATOR] = new Aggregator(buffer, attrBytes);
-				case MRTConstants.ORIGINATOR_ID -> attributes[MRTConstants.ATTRIBUTE_ORIGINATOR_ID] = new OriginatorID(buffer);
-				case MRTConstants.CLUSTER_LIST -> attributes[MRTConstants.ATTRIBUTE_CLUSTER_LIST] = new ClusterList(buffer);
-				case MRTConstants.DPA -> attributes[MRTConstants.ATTRIBUTE_DPA] = new Dpa(buffer);
-				case MRTConstants.ADVERTISER -> attributes[MRTConstants.ATTRIBUTE_ADVERTISER] = new Advertiser(buffer);
-				case MRTConstants.CLUSTER_ID -> attributes[MRTConstants.ATTRIBUTE_CLUSTER_ID] = new ClusterId(buffer);
+				case MRTConstants.AS_PATH ->
+						attributes[MRTConstants.ATTRIBUTE_AS_PATH] = new ASPath(record, dato, len, attrBytes);
+				case MRTConstants.ORIGIN ->
+						attributes[MRTConstants.ATTRIBUTE_ORIGIN] = new AttrOrigin(record, dato, len);
+				case MRTConstants.NEXT_HOP ->
+						attributes[MRTConstants.ATTRIBUTE_NEXT_HOP] = new NextHop(record, dato, len);
+				case MRTConstants.LOCAL_PREF ->
+						attributes[MRTConstants.ATTRIBUTE_LOCAL_PREF] = new LocalPref(record, dato, len);
+				case MRTConstants.MULTI_EXIT ->
+						attributes[MRTConstants.ATTRIBUTE_MULTI_EXIT] = new Med(record, dato, len);
+				case MRTConstants.COMMUNITY ->
+						attributes[MRTConstants.ATTRIBUTE_COMMUNITY] = new Community(record, dato, len);
+				case MRTConstants.ATOMIC_AGGREGATE ->
+						attributes[MRTConstants.ATTRIBUTE_ATOMIC_AGGREGATE] = new AtomAggr();
+				case MRTConstants.AGGREGATOR ->
+						attributes[MRTConstants.ATTRIBUTE_AGGREGATOR] = new Aggregator(record, dato, len, attrBytes);
+				case MRTConstants.ORIGINATOR_ID ->
+						attributes[MRTConstants.ATTRIBUTE_ORIGINATOR_ID] = new OriginatorID(record, dato, len);
+				case MRTConstants.CLUSTER_LIST ->
+						attributes[MRTConstants.ATTRIBUTE_CLUSTER_LIST] = new ClusterList(record, dato, len);
+				case MRTConstants.DPA ->
+						attributes[MRTConstants.ATTRIBUTE_DPA] = new Dpa(record, dato, len);
+				case MRTConstants.ADVERTISER ->
+						attributes[MRTConstants.ATTRIBUTE_ADVERTISER] = new Advertiser(record, dato, len);
+				case MRTConstants.CLUSTER_ID ->
+						attributes[MRTConstants.ATTRIBUTE_CLUSTER_ID] = new ClusterId(record, dato, len);
 				case MRTConstants.MP_REACH -> {
-					MpReach mpReach = new MpReach(buffer, addPath);
+					MpReach mpReach = new MpReach(record, dato, len, addPath);
 					attributes[MRTConstants.ATTRIBUTE_MP_REACH] = mpReach;
 					if (!mpReach.getNextHops().isEmpty()) {
 						InetAddress nhia = mpReach.getNextHops().getFirst();
@@ -119,20 +131,24 @@ public class Attributes {
 						}
 					}
 				}
-				case MRTConstants.MP_UNREACH -> attributes[MRTConstants.ATTRIBUTE_MP_UNREACH] = new MpUnReach(buffer, addPath);
-				case MRTConstants.EXT_COMMUNITIES -> attributes[MRTConstants.ATTRIBUTE_EXT_COMMUNITIES] = new ExtCommunities(buffer);
+				case MRTConstants.MP_UNREACH ->
+						attributes[MRTConstants.ATTRIBUTE_MP_UNREACH] = new MpUnReach(record, dato, len, addPath);
+				case MRTConstants.EXT_COMMUNITIES ->
+						attributes[MRTConstants.ATTRIBUTE_EXT_COMMUNITIES] = new ExtCommunities(record, dato, len);
 				case MRTConstants.AS4_PATH -> {
-					if (buffer.length == 0) {
+					if (len == 0) {
 						hasAS4PathBug = true;
 					} else {
-						RFC4893.replaceAS23456(buffer, (ASPath) attributes[MRTConstants.ATTRIBUTE_AS_PATH]);
+						RFC4893.replaceAS23456(record, dato, len,
+								(ASPath) attributes[MRTConstants.ATTRIBUTE_AS_PATH]);
 					}
 				}
-				case MRTConstants.AS4_AGGREGATOR -> {
-					attributes[MRTConstants.ATTRIBUTE_AGGREGATOR] = new Aggregator(buffer, 4);
-				}
+				case MRTConstants.AS4_AGGREGATOR ->
+						attributes[MRTConstants.ATTRIBUTE_AGGREGATOR] = new Aggregator(record, dato, len, 4);
+				case MRTConstants.LARGE_COMMUNITY ->
+						attributes[MRTConstants.ATTRIBUTE_LARGE_COMMUNITY] = new LargeCommunity(record, dato, len);
 				case MRTConstants.ATTRIBUTE_ASPATHLIMIT -> {
-					attributes[MRTConstants.ATTRIBUTE_ASPATHLIMIT] = new ASPathLimit(buffer);
+					attributes[MRTConstants.ATTRIBUTE_ASPATHLIMIT] = new ASPathLimit(record, dato, len);
 					this.hasASPATHLimit = true;
 				}
 				default -> throw new AttributeException(type);
@@ -172,6 +188,11 @@ public class Attributes {
 	public Community getCommunity() {
 		Community result = (Community) attributes[MRTConstants.ATTRIBUTE_COMMUNITY];
 		return (result != null) ? result : Community.empty();
+	}
+
+	public LargeCommunity getLargeCommunity() {
+		LargeCommunity result = (LargeCommunity) attributes[MRTConstants.ATTRIBUTE_LARGE_COMMUNITY];
+		return (result != null) ? result : LargeCommunity.empty();
 	}
 
 	public Med getMed() {

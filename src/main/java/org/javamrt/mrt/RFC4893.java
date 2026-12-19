@@ -24,19 +24,26 @@ public final class RFC4893 {
 	public static void replaceAS23456(byte[] buffer, ASPath aspath)
 			throws RFC4893Exception, AttributeException {
 		Objects.requireNonNull(buffer, "buffer");
+		replaceAS23456(buffer, 0, buffer.length, aspath);
+	}
+
+	static void replaceAS23456(byte[] buffer, int offset, int length, ASPath aspath)
+			throws RFC4893Exception, AttributeException {
+		Objects.requireNonNull(buffer, "buffer");
+		Objects.checkFromIndexSize(offset, length, buffer.length);
 		if (Debug.compileDebug) {
 			Debug.printf("ASPATH = %s%nAS4PATH attribute:%n", String.valueOf(aspath));
-			RecordAccess.dump(Debug.debugStream, buffer);
+			RecordAccess.dump(Debug.debugStream, buffer, offset, length);
 		}
 
-		if (buffer.length == 0) {
+		if (length == 0) {
 			return;
 		}
 		if (aspath == null) {
 			throw new AttributeException("AS4PATH for undefined ASPATH");
 		}
 
-		ASPath as4path = new ASPath(buffer, 4);
+		ASPath as4path = new ASPath(buffer, offset, length, 4);
 
 		for (AS as4 : as4path.path) {
 			if (as4 instanceof ASConfedSet || as4 instanceof ASConfedSequence) {

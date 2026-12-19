@@ -23,22 +23,26 @@ public class ASPathSegment {
 	private final int type;
 
 	public ASPathSegment(byte[] buffer, int offset, int asSize) throws AttributeException {
+		this(Objects.requireNonNull(buffer, "buffer"), offset, buffer.length, asSize);
+	}
+
+	ASPathSegment(byte[] buffer, int offset, int end, int asSize) throws AttributeException {
 		Objects.requireNonNull(buffer, "buffer");
 		if (asSize != 2 && asSize != 4) {
 			throw new AttributeException("Invalid AS size %d in ASPathSegment; must be 2 or 4", asSize);
 		}
-		if (offset < 0 || offset + 2 > buffer.length) {
-			throw new AttributeException("Truncated ASPathSegment header at offset %d (length %d)",
-					offset, buffer.length);
+		if (offset < 0 || end > buffer.length || offset + 2 > end) {
+			throw new AttributeException("Truncated ASPathSegment header at offset %d (end %d)",
+					offset, end);
 		}
 
 		this.type = RecordAccess.getU8(buffer, offset);
 		int count = RecordAccess.getU8(buffer, offset + 1);
 		int byteLen = 2 + count * asSize;
-		if (offset + byteLen > buffer.length) {
+		if (offset + byteLen > end) {
 			throw new AttributeException(
-					"Truncated ASPathSegment body: count=%d, asSize=%d at offset %d exceeds length %d",
-					count, asSize, offset, buffer.length);
+					"Truncated ASPathSegment body: count=%d, asSize=%d at offset %d exceeds end %d",
+					count, asSize, offset, end);
 		}
 
 		this.asSequence = new ArrayList<>(count);

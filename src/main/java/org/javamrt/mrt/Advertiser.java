@@ -18,12 +18,17 @@ public class Advertiser implements Attribute {
 	protected final int clusterId;
 
 	public Advertiser(byte[] buffer) throws AttributeException {
-		Objects.requireNonNull(buffer, "buffer");
-		if (buffer.length < 3) {
-			throw new AttributeException("ADVERTISER attribute must be at least 3 bytes (got %d)", buffer.length);
+		this(Objects.requireNonNull(buffer, "buffer"), 0, buffer.length);
+	}
+
+	Advertiser(byte[] record, int offset, int length) throws AttributeException {
+		Objects.requireNonNull(record, "record");
+		Objects.checkFromIndexSize(offset, length, record.length);
+		if (length < 3) {
+			throw new AttributeException("ADVERTISER attribute must be at least 3 bytes (got %d)", length);
 		}
-		this.version = RecordAccess.getU8(buffer, 0);
-		this.clusterId = RecordAccess.getU16(buffer, 1);
+		this.version = RecordAccess.getU8(record, offset);
+		this.clusterId = RecordAccess.getU16(record, offset + 1);
 	}
 
 	@Override

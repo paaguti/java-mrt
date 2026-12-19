@@ -18,12 +18,17 @@ public class Dpa implements Attribute {
 	protected final long dpaValue;
 
 	public Dpa(byte[] buffer) throws AttributeException {
-		Objects.requireNonNull(buffer, "buffer");
-		if (buffer.length != 6) {
-			throw new AttributeException("DPA attribute must be 6 bytes (got %d)", buffer.length);
+		this(Objects.requireNonNull(buffer, "buffer"), 0, buffer.length);
+	}
+
+	Dpa(byte[] record, int offset, int length) throws AttributeException {
+		Objects.requireNonNull(record, "record");
+		Objects.checkFromIndexSize(offset, length, record.length);
+		if (length != 6) {
+			throw new AttributeException("DPA attribute must be 6 bytes (got %d)", length);
 		}
-		this.asNo = RecordAccess.getU16(buffer, 0);
-		this.dpaValue = RecordAccess.getU32(buffer, 2);
+		this.asNo = RecordAccess.getU16(record, offset);
+		this.dpaValue = RecordAccess.getU32(record, offset + 2);
 	}
 
 	@Override

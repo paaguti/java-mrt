@@ -19,13 +19,18 @@ public class ClusterId implements Attribute {
 	private String clusterId;
 
 	public ClusterId(byte[] buffer) throws AttributeException {
-		Objects.requireNonNull(buffer, "buffer");
-		if (buffer.length == 0 || (buffer.length % 2) != 0) {
-			throw new AttributeException("CLUSTER_ID attribute length %d must be positive and even", buffer.length);
+		this(Objects.requireNonNull(buffer, "buffer"), 0, buffer.length);
+	}
+
+	ClusterId(byte[] record, int offset, int length) throws AttributeException {
+		Objects.requireNonNull(record, "record");
+		Objects.checkFromIndexSize(offset, length, record.length);
+		if (length == 0 || (length % 2) != 0) {
+			throw new AttributeException("CLUSTER_ID attribute length %d must be positive and even", length);
 		}
-		this.rcid = new int[buffer.length / 2];
+		this.rcid = new int[length / 2];
 		for (int i = 0; i < rcid.length; i++) {
-			rcid[i] = RecordAccess.getU16(buffer, i * 2);
+			rcid[i] = RecordAccess.getU16(record, offset + i * 2);
 		}
 	}
 

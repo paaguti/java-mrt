@@ -20,13 +20,18 @@ public class ClusterList implements Attribute {
 	protected final InetAddress[] clusterList;
 
 	public ClusterList(byte[] buffer) throws AttributeException, UnknownHostException {
-		Objects.requireNonNull(buffer, "buffer");
-		if ((buffer.length % 4) != 0) {
-			throw new AttributeException("CLUSTER_LIST length %d must be a multiple of 4", buffer.length);
+		this(Objects.requireNonNull(buffer, "buffer"), 0, buffer.length);
+	}
+
+	ClusterList(byte[] record, int offset, int length) throws AttributeException, UnknownHostException {
+		Objects.requireNonNull(record, "record");
+		Objects.checkFromIndexSize(offset, length, record.length);
+		if ((length % 4) != 0) {
+			throw new AttributeException("CLUSTER_LIST length %d must be a multiple of 4", length);
 		}
-		this.clusterList = new InetAddress[buffer.length / 4];
-		for (int offset = 0; offset < buffer.length; offset += 4) {
-			clusterList[offset / 4] = InetAddress.getByAddress(RecordAccess.getBytes(buffer, offset, 4));
+		this.clusterList = new InetAddress[length / 4];
+		for (int i = 0; i < length; i += 4) {
+			clusterList[i / 4] = InetAddress.getByAddress(RecordAccess.getBytes(record, offset + i, 4));
 		}
 	}
 

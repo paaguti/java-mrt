@@ -27,19 +27,24 @@ public class ASPath implements Attribute, Comparable<ASPath> {
 	}
 
 	ASPath(byte[] buffer) throws AttributeException {
-		this(buffer, 2);
+		this(Objects.requireNonNull(buffer, "buffer"), 0, buffer.length, 2);
 	}
 
 	ASPath(byte[] buffer, int asSize) throws AttributeException {
-		decode(buffer, asSize);
+		this(Objects.requireNonNull(buffer, "buffer"), 0, buffer.length, asSize);
 	}
 
-	private void decode(byte[] buffer, int asSize) throws AttributeException {
+	ASPath(byte[] buffer, int offset, int length, int asSize) throws AttributeException {
 		Objects.requireNonNull(buffer, "buffer");
+		Objects.checkFromIndexSize(offset, length, buffer.length);
+		decode(buffer, offset, offset + length, asSize);
+	}
+
+	private void decode(byte[] buffer, int start, int end, int asSize) throws AttributeException {
 		this.path = new ArrayList<>();
-		int offset = 0;
-		while (offset < buffer.length) {
-			ASPathSegment segment = new ASPathSegment(buffer, offset, asSize);
+		int offset = start;
+		while (offset < end) {
+			ASPathSegment segment = new ASPathSegment(buffer, offset, end, asSize);
 			switch (segment.bType()) {
 				case MRTConstants.asSequence -> this.path.addAll(segment.getASList());
 				case MRTConstants.asSet -> {

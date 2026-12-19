@@ -22,7 +22,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.Iterator;
+import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Spliterator;
+import java.util.Spliterators;
+import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
 import java.util.zip.GZIPInputStream;
 
 import org.javamrt.utils.Debug;
@@ -32,13 +38,15 @@ import org.javamrt.utils.RecordAccess;
  * Streaming parser for binary MRT (Multi-Threaded Routing Toolkit) files and streams
  * supporting RFC 6396 and RFC 8050 (ADD-PATH).
  */
-public class BGPFileReader implements Closeable {
+public class BGPFileReader implements Closeable, Iterable<MRTRecord> {
 	private static final boolean debug = false;
 
 	/**
 	 * Default maximum single MRT record payload size (16 MiB) to guard against malformed/DoS lengths.
 	 */
 	public static final int DEFAULT_MAX_RECORD_LENGTH = 16 * 1024 * 1024;
+	public static final int DEFAULT_MAX_PEER_COUNT = 65_535;
+	public static final int DEFAULT_MAX_ENTRY_COUNT = 65_535;
 	private static final int URL_CONNECT_TIMEOUT_MS = 10_000;
 	private static final int URL_READ_TIMEOUT_MS = 30_000;
 
@@ -50,6 +58,8 @@ public class BGPFileReader implements Closeable {
 	private boolean eof = false;
 	private boolean closed = false;
 	private int maxRecordLength = DEFAULT_MAX_RECORD_LENGTH;
+	private int maxPeerCount = DEFAULT_MAX_PEER_COUNT;
+	private int maxEntryCount = DEFAULT_MAX_ENTRY_COUNT;
 
 	private byte[] record = null;
 
@@ -63,6 +73,7 @@ public class BGPFileReader implements Closeable {
 	private int type = 0;
 	private int subtype = 0;
 	private long time = 0;
+	private long currentMicroseconds = 0;
 
 	private long recordCounter = 0;
 
@@ -71,14 +82,26 @@ public class BGPFileReader implements Closeable {
 	}
 
 	public BGPFileReader(InputStream in) {
-		this.in = Objects.requireNonNull(in, "in");
-		this.sourceName = in.toString();
+		this(in, Objects.requireNonNull(in, "in").toString());
 	}
 
+	private BGPFileReader(InputStream in, String sourceName) {
+		this.in = Objects.requireNonNull(in, "in");
+		this.sourceName = sourceName;
+	}
+
+	/**
+	 * Opens a local file path or {@code file://} URI. Remote {@code http://}/{@code https://} URLs
+	 * require {@link #BGPFileReader(String, boolean)} with {@code allowRemoteUrls = true} or {@link #open(URI)}.
+	 */
 	public BGPFileReader(String name) throws Exception {
+		this(name, false);
+	}
+
+	public BGPFileReader(String name, boolean allowRemoteUrls) throws Exception {
 		Objects.requireNonNull(name, "name");
 		this.sourceName = name;
-		InputStream inStream = openNamedStream(name);
+		InputStream inStream = openNamedStream(name, allowRemoteUrls);
 		this.in = wrapStream(inStream, name.endsWith(".gz"));
 	}
 
@@ -102,25 +125,44 @@ public class BGPFileReader implements Closeable {
 		this.in = wrapStream(inStream, this.sourceName.endsWith(".gz"));
 	}
 
-	private static InputStream openNamedStream(String name) throws IOException {
+	/**
+	 * Explicitly opens an MRT stream from a {@code file}, {@code http}, or {@code https} {@link URI}.
+	 */
+	public static BGPFileReader open(URI uri) throws IOException {
+		Objects.requireNonNull(uri, "uri");
+		InputStream raw = openUriStream(uri, true);
+		String text = uri.toString();
+		return new BGPFileReader(wrapStream(raw, text.endsWith(".gz")), text);
+	}
+
+	private static InputStream openNamedStream(String name, boolean allowRemoteUrls) throws IOException {
 		if (hasUrlScheme(name)) {
-			URI uri = URI.create(name);
-			String scheme = uri.getScheme();
-			if (!"http".equalsIgnoreCase(scheme)
-					&& !"https".equalsIgnoreCase(scheme)
-					&& !"file".equalsIgnoreCase(scheme)) {
-				throw new IOException("Unsupported URL scheme: " + scheme);
-			}
-			URLConnection conn = uri.toURL().openConnection();
-			conn.setConnectTimeout(URL_CONNECT_TIMEOUT_MS);
-			conn.setReadTimeout(URL_READ_TIMEOUT_MS);
-			return conn.getInputStream();
+			return openUriStream(URI.create(name), allowRemoteUrls);
 		}
 		File inFile = new File(name);
 		if (!inFile.exists()) {
 			throw new FileNotFoundException(name);
 		}
 		return new FileInputStream(inFile);
+	}
+
+	private static InputStream openUriStream(URI uri, boolean allowRemoteUrls) throws IOException {
+		String scheme = uri.getScheme();
+		if ("file".equalsIgnoreCase(scheme)) {
+			URLConnection conn = uri.toURL().openConnection();
+			return conn.getInputStream();
+		}
+		if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) {
+			if (!allowRemoteUrls) {
+				throw new IOException(
+						"Remote URLs are disabled by default for SSRF protection; use BGPFileReader.open(URI): " + uri);
+			}
+			URLConnection conn = uri.toURL().openConnection();
+			conn.setConnectTimeout(URL_CONNECT_TIMEOUT_MS);
+			conn.setReadTimeout(URL_READ_TIMEOUT_MS);
+			return conn.getInputStream();
+		}
+		throw new IOException("Unsupported URL scheme: " + scheme);
 	}
 
 	private static boolean hasUrlScheme(String name) {
@@ -164,6 +206,28 @@ public class BGPFileReader implements Closeable {
 		this.maxRecordLength = maxRecordLength;
 	}
 
+	public int getMaxPeerCount() {
+		return maxPeerCount;
+	}
+
+	public void setMaxPeerCount(int maxPeerCount) {
+		if (maxPeerCount <= 0) {
+			throw new IllegalArgumentException("maxPeerCount must be positive: " + maxPeerCount);
+		}
+		this.maxPeerCount = maxPeerCount;
+	}
+
+	public int getMaxEntryCount() {
+		return maxEntryCount;
+	}
+
+	public void setMaxEntryCount(int maxEntryCount) {
+		if (maxEntryCount <= 0) {
+			throw new IllegalArgumentException("maxEntryCount must be positive: " + maxEntryCount);
+		}
+		this.maxEntryCount = maxEntryCount;
+	}
+
 	@Override
 	public void close() throws IOException {
 		if (!closed) {
@@ -195,6 +259,48 @@ public class BGPFileReader implements Closeable {
 		return (peerIP != null) ? peerIP.length : 0;
 	}
 
+	@Override
+	public Iterator<MRTRecord> iterator() {
+		return new Iterator<>() {
+			private MRTRecord nextRecord;
+			private boolean hasBuffered;
+
+			@Override
+			public boolean hasNext() {
+				if (hasBuffered) {
+					return true;
+				}
+				try {
+					nextRecord = readNext();
+					hasBuffered = (nextRecord != null);
+					return hasBuffered;
+				} catch (Exception e) {
+					throw new MRTStreamException("Failed to read MRT record", e);
+				}
+			}
+
+			@Override
+			public MRTRecord next() {
+				if (!hasNext()) {
+					throw new NoSuchElementException();
+				}
+				MRTRecord result = nextRecord;
+				nextRecord = null;
+				hasBuffered = false;
+				return result;
+			}
+		};
+	}
+
+	/**
+	 * Returns a sequential {@link Stream} of {@link MRTRecord} objects backed by {@link #readNext()}.
+	 */
+	public Stream<MRTRecord> stream() {
+		Spliterator<MRTRecord> spliterator = Spliterators.spliteratorUnknownSize(
+				iterator(), Spliterator.ORDERED | Spliterator.NONNULL);
+		return StreamSupport.stream(spliterator, false);
+	}
+
 	/**
 	 * Reads and decodes the next BGP routing event or control record.
 	 *
@@ -211,6 +317,7 @@ public class BGPFileReader implements Closeable {
 			}
 
 			this.record = null;
+			this.currentMicroseconds = 0;
 
 			int bytesRead = this.in.readNBytes(header, 0, header.length);
 			if (bytesRead == 0) {
@@ -259,17 +366,39 @@ public class BGPFileReader implements Closeable {
 				case MRTConstants.TABLE_DUMP_v2 -> {
 					switch (subtype) {
 						case MRTConstants.PEER_INDEX_TABLE -> parsePeerIndexTable();
-						case MRTConstants.RIB_IPV4_UNICAST -> parseTableDumpv2(MRTConstants.AFI_IPv4, false);
-						case MRTConstants.RIB_IPV6_UNICAST -> parseTableDumpv2(MRTConstants.AFI_IPv6, false);
-						case MRTConstants.RIB_GENERIC, MRTConstants.RIB_GENERIC_AP -> parseGenericRib();
-						case MRTConstants.RIB_IPV4_MULTICAST,
-								MRTConstants.RIB_IPV6_MULTICAST,
-								MRTConstants.RIB_IPV4_MULTICAST_ADDPATH,
-								MRTConstants.RIB_IPV6_MULTICAST_ADDPATH -> parseTableDumpv2Multicast();
-						case MRTConstants.RIB_IPV4_UNICAST_ADDPATH -> parseTableDumpv2(MRTConstants.AFI_IPv4, true);
-						case MRTConstants.RIB_IPV6_UNICAST_ADDPATH -> parseTableDumpv2(MRTConstants.AFI_IPv6, true);
+						case MRTConstants.RIB_IPV4_UNICAST ->
+								parseTableDumpv2(MRTConstants.AFI_IPv4, MRTConstants.SAFI_UNICAST, false);
+						case MRTConstants.RIB_IPV6_UNICAST ->
+								parseTableDumpv2(MRTConstants.AFI_IPv6, MRTConstants.SAFI_UNICAST, false);
+						case MRTConstants.RIB_IPV4_MULTICAST ->
+								parseTableDumpv2(MRTConstants.AFI_IPv4, MRTConstants.SAFI_MULTICAST, false);
+						case MRTConstants.RIB_IPV6_MULTICAST ->
+								parseTableDumpv2(MRTConstants.AFI_IPv6, MRTConstants.SAFI_MULTICAST, false);
+						case MRTConstants.RIB_IPV4_UNICAST_ADDPATH ->
+								parseTableDumpv2(MRTConstants.AFI_IPv4, MRTConstants.SAFI_UNICAST, true);
+						case MRTConstants.RIB_IPV6_UNICAST_ADDPATH ->
+								parseTableDumpv2(MRTConstants.AFI_IPv6, MRTConstants.SAFI_UNICAST, true);
+						case MRTConstants.RIB_IPV4_MULTICAST_ADDPATH ->
+								parseTableDumpv2(MRTConstants.AFI_IPv4, MRTConstants.SAFI_MULTICAST, true);
+						case MRTConstants.RIB_IPV6_MULTICAST_ADDPATH ->
+								parseTableDumpv2(MRTConstants.AFI_IPv6, MRTConstants.SAFI_MULTICAST, true);
+						case MRTConstants.RIB_GENERIC -> parseGenericRib(false);
+						case MRTConstants.RIB_GENERIC_AP -> parseGenericRib(true);
 						default -> throw new BGPFileReaderException(
 								"Unknown TABLE_DUMP_V2 subtype " + subtype, header);
+					}
+				}
+				case MRTConstants.BGP4MP_ET -> {
+					if (this.record.length < 4) {
+						throw new BGPFileReaderException(
+								"Truncated BGP4MP_ET microsecond timestamp: " + this.record.length, header);
+					}
+					this.currentMicroseconds = RecordAccess.getU32(this.record, 0);
+					this.record = RecordAccess.getBytes(this.record, 4, this.record.length - 4);
+					MRTRecord result = parseBgp4mp(subtype);
+					if (result != null) {
+						result.setMicroseconds(this.currentMicroseconds);
+						return result;
 					}
 				}
 				case MRTConstants.BGP4MP -> {
@@ -296,16 +425,16 @@ public class BGPFileReader implements Closeable {
 
 	private MRTRecord parseBgp4mp(int subtype) throws Exception {
 		switch (subtype) {
-			case MRTConstants.BGP4MP_MESSAGE -> {
+			case MRTConstants.BGP4MP_MESSAGE, MRTConstants.BGP4MP_MESSAGE_LOCAL -> {
 				return parseBgp4Update(2, false);
 			}
-			case MRTConstants.BGP4MP_MESSAGE_AS4 -> {
+			case MRTConstants.BGP4MP_MESSAGE_AS4, MRTConstants.BGP4MP_MESSAGE_LOCAL_AS4 -> {
 				return parseBgp4Update(4, false);
 			}
-			case MRTConstants.BGP4MP_MESSAGE_ADDPATH -> {
+			case MRTConstants.BGP4MP_MESSAGE_ADDPATH, MRTConstants.BGP4MP_MESSAGE_LOCAL_ADDPATH -> {
 				return parseBgp4Update(2, true);
 			}
-			case MRTConstants.BGP4MP_MESSAGE_AS4_ADDPATH -> {
+			case MRTConstants.BGP4MP_MESSAGE_AS4_ADDPATH, MRTConstants.BGP4MP_MESSAGE_LOCAL_AS4_ADDPATH -> {
 				return parseBgp4Update(4, true);
 			}
 			case MRTConstants.BGP4MP_ENTRY -> {
@@ -394,6 +523,10 @@ public class BGPFileReader implements Closeable {
 
 		int peerCount = RecordAccess.getU16(this.record, here);
 		here += 2;
+		if (peerCount > maxPeerCount) {
+			throw new BGPFileReaderException(
+					"PEER_INDEX_TABLE peerCount " + peerCount + " exceeds maxPeerCount " + maxPeerCount, header);
+		}
 
 		bgpId = new long[peerCount];
 		peerAS = new AS[peerCount];
@@ -423,13 +556,10 @@ public class BGPFileReader implements Closeable {
 		}
 	}
 
-	private void parseTableDumpv2(int nlriType, boolean addPath)
+	private void parseTableDumpv2(int nlriType, int safi, boolean addPath)
 			throws AttributeException, BGPFileReaderException, PrefixMaskException,
 			RFC4893Exception, UnknownHostException {
-		if (peerIP == null || peerAS == null) {
-			throw new BGPFileReaderException(
-					"TABLE_DUMP_V2 RIB record encountered before PEER_INDEX_TABLE", header);
-		}
+		ensurePeerIndexLoaded();
 		if (Debug.compileDebug) {
 			Debug.printf("parseTableDumpv2(%d)%nheader:", nlriType);
 			Debug.dump(header);
@@ -446,16 +576,48 @@ public class BGPFileReader implements Closeable {
 		Nlri nlri = new Nlri(this.record, offset, nlriType, addPath);
 		offset += nlri.getOffset();
 
+		readTableDumpv2Entries(sequenceNo, nlriType, safi, nlri, offset, addPath, false);
+	}
+
+	private void parseGenericRib(boolean addPath)
+			throws AttributeException, BGPFileReaderException, PrefixMaskException,
+			RFC4893Exception, UnknownHostException {
+		ensurePeerIndexLoaded();
+		if (record.length < 9) {
+			throw new BGPFileReaderException("Truncated RIB_GENERIC record: " + record.length, header);
+		}
+		int offset = 0;
+		long sequenceNo = RecordAccess.getU32(this.record, offset);
+		offset += 4;
+		int afi = RecordAccess.getU16(this.record, offset);
+		offset += 2;
+		int safi = RecordAccess.getU8(this.record, offset++);
+
+		Nlri nlri = new Nlri(this.record, offset, afi, addPath);
+		offset += nlri.getOffset();
+
+		readTableDumpv2Entries(sequenceNo, afi, safi, nlri, offset, addPath, true);
+	}
+
+	private void ensurePeerIndexLoaded() throws BGPFileReaderException {
+		if (peerIP == null || peerAS == null) {
+			throw new BGPFileReaderException(
+					"TABLE_DUMP_V2 RIB record encountered before PEER_INDEX_TABLE", header);
+		}
+	}
+
+	private void readTableDumpv2Entries(long sequenceNo, int afi, int safi, Nlri nlri,
+			int offset, boolean addPath, boolean generic)
+			throws AttributeException, BGPFileReaderException, PrefixMaskException,
+			RFC4893Exception, UnknownHostException {
 		if (offset + 2 > this.record.length) {
 			throw new BGPFileReaderException("Truncated TABLE_DUMP_V2 entryCount", header);
 		}
 		int entryCount = RecordAccess.getU16(this.record, offset);
 		offset += 2;
-
-		if (debug) {
-			System.out.println("Sequence = " + sequenceNo);
-			System.out.println("NLRI     = " + nlri + " [" + nlri.getOffset() + "]");
-			System.out.println("entries  = " + entryCount);
+		if (entryCount > maxEntryCount) {
+			throw new BGPFileReaderException(
+					"TABLE_DUMP_V2 entryCount " + entryCount + " exceeds maxEntryCount " + maxEntryCount, header);
 		}
 
 		for (int i = 0; i < entryCount; i++) {
@@ -468,8 +630,7 @@ public class BGPFileReader implements Closeable {
 						"Invalid peerIndex " + peerIndex + " (peerCount=" + peerIP.length + ")", header);
 			}
 			offset += 2;
-			// Originated time is at offset..offset+4
-			offset += 4;
+			offset += 4; // originated time
 			int attrLen = RecordAccess.getU16(this.record, offset);
 			offset += 2;
 			if (offset + attrLen > this.record.length) {
@@ -479,15 +640,34 @@ public class BGPFileReader implements Closeable {
 			Attributes attributes = new Attributes(record, attrLen, offset, 4, addPath);
 			offset += attrLen;
 
-			recordFifo.add(new TableDumpv2(
-					1,
-					(int) (sequenceNo & 0xffff),
-					nlri,
-					time,
-					peerIP[peerIndex],
-					peerAS[peerIndex],
-					attributes));
+			if (generic) {
+				recordFifo.add(new GenericRib(
+						1,
+						(int) (sequenceNo & 0xffff),
+						afi,
+						safi,
+						nlri,
+						time,
+						peerIP[peerIndex],
+						peerAS[peerIndex],
+						attributes));
+			} else {
+				recordFifo.add(new TableDumpv2(
+						1,
+						(int) (sequenceNo & 0xffff),
+						nlri,
+						time,
+						peerIP[peerIndex],
+						peerAS[peerIndex],
+						attributes,
+						safi));
+			}
 		}
+	}
+
+	private void enqueueRecord(MRTRecord rec) {
+		rec.setMicroseconds(this.currentMicroseconds);
+		recordFifo.add(rec);
 	}
 
 	private MRTRecord parseBgp4Update(int asSize, boolean addPath) throws Exception {
@@ -516,8 +696,7 @@ public class BGPFileReader implements Closeable {
 		InetAddress dstIP = InetAddress.getByAddress(RecordAccess.getBytes(record, offset, addrSize));
 		offset += addrSize;
 
-		// Skip 16-byte BGP marker
-		offset += 16;
+		offset += 16; // 16-byte BGP marker
 
 		int bgpSize = RecordAccess.getU16(record, offset);
 		offset += 2;
@@ -570,12 +749,9 @@ public class BGPFileReader implements Closeable {
 
 		int unfeasibleEnd = offset + unfeasibleLen;
 		while (offset < unfeasibleEnd) {
-			Nlri wNlri = new Nlri(record, offset, afi, addPath);
+			Nlri wNlri = new Nlri(record, offset, unfeasibleEnd, afi, addPath);
 			offset += wNlri.getOffset();
-			if (offset > unfeasibleEnd) {
-				throw new BGPFileReaderException("BGP4 UPDATE withdrawn NLRI overran unfeasibleLen", header);
-			}
-			recordFifo.add(new Withdraw(header, srcIP, srcAs, wNlri.toPrefix()));
+			enqueueRecord(new Withdraw(header, srcIP, srcAs, wNlri.toPrefix()));
 		}
 
 		int attrLen = RecordAccess.getU16(record, offset);
@@ -599,7 +775,7 @@ public class BGPFileReader implements Closeable {
 			MpUnReach mpUnreach = (MpUnReach) attributes.getAttribute(MRTConstants.ATTRIBUTE_MP_UNREACH);
 			if (mpUnreach != null) {
 				for (Nlri mpu : mpUnreach.getNlri()) {
-					recordFifo.add(new Withdraw(header, srcIP, srcAs, mpu.toPrefix()));
+					enqueueRecord(new Withdraw(header, srcIP, srcAs, mpu.toPrefix()));
 				}
 			}
 
@@ -609,16 +785,16 @@ public class BGPFileReader implements Closeable {
 					Debug.printf("Has MP_REACH (%s)%n", mpReach.getNlri());
 				}
 				for (Nlri mpu : mpReach.getNlri()) {
-					recordFifo.add(new Advertisement(header, srcIP, srcAs, mpu.toPrefix(), attributes));
+					enqueueRecord(new Advertisement(header, srcIP, srcAs, mpu.toPrefix(), attributes));
 				}
 			}
 
 			offset += attrLen;
 
 			while (offset < record.length) {
-				Nlri aNlri = new Nlri(record, offset, afi, addPath);
+				Nlri aNlri = new Nlri(record, offset, record.length, afi, addPath);
 				offset += aNlri.getOffset();
-				recordFifo.add(new Advertisement(header, srcIP, srcAs, aNlri.toPrefix(), attributes));
+				enqueueRecord(new Advertisement(header, srcIP, srcAs, aNlri.toPrefix(), attributes));
 			}
 		}
 
@@ -650,14 +826,6 @@ public class BGPFileReader implements Closeable {
 		AS neighborAS = (aspath != null && aspath.length() > 0) ? aspath.get(0) : null;
 
 		return new TableDumpv2(view, 1, prefix, rtime, nextHop, neighborAS, attrs);
-	}
-
-	private void parseGenericRib() throws BGPFileReaderException {
-		throw new BGPFileReaderException("TODO : parseGenericRib", header);
-	}
-
-	private void parseTableDumpv2Multicast() throws BGPFileReaderException {
-		throw new BGPFileReaderException("TODO: parseTableDumpv2Multicast()", header);
 	}
 
 	public boolean eof() {

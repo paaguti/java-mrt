@@ -21,40 +21,43 @@ public class ExtCommunities implements Attribute {
 	private final String extCom;
 
 	public ExtCommunities(byte[] buffer) throws AttributeException, UnknownHostException {
-		Objects.requireNonNull(buffer, "buffer");
-		if (buffer.length == 0 || (buffer.length % 8) != 0) {
+		this(Objects.requireNonNull(buffer, "buffer"), 0, buffer.length);
+	}
+
+	ExtCommunities(byte[] record, int offset, int length) throws AttributeException, UnknownHostException {
+		Objects.requireNonNull(record, "record");
+		Objects.checkFromIndexSize(offset, length, record.length);
+		if (length == 0 || (length % 8) != 0) {
 			throw new AttributeException(
-					"EXT_COMMUNITIES attribute length %d must be a positive multiple of 8", buffer.length);
+					"EXT_COMMUNITIES attribute length %d must be a positive multiple of 8", length);
 		}
-		this.raw = Arrays.copyOf(buffer, buffer.length);
+		this.raw = Arrays.copyOfRange(record, offset, offset + length);
 
 		StringBuilder sb = new StringBuilder();
-		for (int pos = 0; pos < buffer.length; pos += 8) {
-			if (pos > 0) {
+		int end = offset + length;
+		for (int pos = offset; pos < end; pos += 8) {
+			if (pos > offset) {
 				sb.append(' ');
 			}
-			int typeHigh = RecordAccess.getU8(buffer, pos) & 0x3f; // strip transitive/iana bits for base type
-			int rawTypeHigh = RecordAccess.getU8(buffer, pos);
-			int subType = RecordAccess.getU8(buffer, pos + 1);
+			int typeHigh = RecordAccess.getU8(record, pos) & 0x3f;
+			int rawTypeHigh = RecordAccess.getU8(record, pos);
+			int subType = RecordAccess.getU8(record, pos + 1);
 			if (typeHigh == 0x00) {
-				// 2-octet AS specific
-				int as = RecordAccess.getU16(buffer, pos + 2);
-				long number = RecordAccess.getU32(buffer, pos + 4);
+				int as = RecordAccess.getU16(record, pos + 2);
+				long number = RecordAccess.getU32(record, pos + 4);
 				sb.append(as).append(':').append(number);
 			} else if (typeHigh == 0x01) {
-				// IPv4 address specific
-				String ip = InetAddress.getByAddress(RecordAccess.getBytes(buffer, pos + 2, 4)).getHostAddress();
-				int number = RecordAccess.getU16(buffer, pos + 6);
+				String ip = InetAddress.getByAddress(RecordAccess.getBytes(record, pos + 2, 4)).getHostAddress();
+				int number = RecordAccess.getU16(record, pos + 6);
 				sb.append(ip).append(':').append(number);
 			} else if (typeHigh == 0x02) {
-				// 4-octet AS specific (RFC 5668)
-				long as4 = RecordAccess.getU32(buffer, pos + 2);
-				int number = RecordAccess.getU16(buffer, pos + 6);
+				long as4 = RecordAccess.getU32(record, pos + 2);
+				int number = RecordAccess.getU16(record, pos + 6);
 				sb.append(new AS(as4)).append(':').append(number);
 			} else {
 				sb.append(String.format("0x%02x:%02x:", rawTypeHigh, subType));
 				for (int j = 2; j < 8; j++) {
-					sb.append(String.format("%02x", buffer[pos + j]));
+					sb.append(String.format("%02x", record[pos + j]));
 				}
 			}
 		}

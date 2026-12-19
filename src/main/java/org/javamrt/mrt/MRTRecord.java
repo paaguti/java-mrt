@@ -21,6 +21,7 @@ public class MRTRecord {
 	protected int type;
 	protected int subtype;
 	protected long time;
+	protected long microseconds;
 
 	public MRTRecord() {
 	}
@@ -52,8 +53,16 @@ public class MRTRecord {
 		return this.time;
 	}
 
+	public long getMicroseconds() {
+		return this.microseconds;
+	}
+
+	void setMicroseconds(long microseconds) {
+		this.microseconds = microseconds;
+	}
+
 	public Instant getInstant() {
-		return Instant.ofEpochSecond(this.time);
+		return Instant.ofEpochSecond(this.time, this.microseconds * 1_000L);
 	}
 
 	public int getType() {
@@ -62,6 +71,14 @@ public class MRTRecord {
 
 	public long getSubType() {
 		return this.subtype;
+	}
+
+	public long getPathId() {
+		return -1L;
+	}
+
+	public boolean hasPathId() {
+		return getPathId() != -1L;
 	}
 
 	@Override

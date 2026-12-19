@@ -17,11 +17,16 @@ public class OriginatorID implements Attribute {
 	protected final long id;
 
 	OriginatorID(byte[] buffer) throws AttributeException {
-		Objects.requireNonNull(buffer, "buffer");
-		if (buffer.length != 4) {
-			throw new AttributeException("ORIGINATOR_ID attribute must be 4 bytes (got %d)", buffer.length);
+		this(Objects.requireNonNull(buffer, "buffer"), 0, buffer.length);
+	}
+
+	OriginatorID(byte[] record, int offset, int length) throws AttributeException {
+		Objects.requireNonNull(record, "record");
+		Objects.checkFromIndexSize(offset, length, record.length);
+		if (length != 4) {
+			throw new AttributeException("ORIGINATOR_ID attribute must be 4 bytes (got %d)", length);
 		}
-		this.id = RecordAccess.getU32(buffer, 0);
+		this.id = RecordAccess.getU32(record, offset);
 	}
 
 	@Override

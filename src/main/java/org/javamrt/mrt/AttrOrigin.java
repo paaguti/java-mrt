@@ -20,11 +20,16 @@ public class AttrOrigin implements Attribute {
 	protected final int attrOrigin;
 
 	public AttrOrigin(byte[] buffer) throws AttributeException {
-		Objects.requireNonNull(buffer, "buffer");
-		if (buffer.length != 1) {
-			throw new AttributeException("ORIGIN attribute must be 1 byte (got %d)", buffer.length);
+		this(Objects.requireNonNull(buffer, "buffer"), 0, buffer.length);
+	}
+
+	AttrOrigin(byte[] record, int offset, int length) throws AttributeException {
+		Objects.requireNonNull(record, "record");
+		Objects.checkFromIndexSize(offset, length, record.length);
+		if (length != 1) {
+			throw new AttributeException("ORIGIN attribute must be 1 byte (got %d)", length);
 		}
-		this.attrOrigin = RecordAccess.getU8(buffer, 0);
+		this.attrOrigin = RecordAccess.getU8(record, offset);
 	}
 
 	public int getAttrOrigin() {

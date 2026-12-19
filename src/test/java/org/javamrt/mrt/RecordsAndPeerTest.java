@@ -70,7 +70,7 @@ class RecordsAndPeerTest {
 		assertEquals(5, sc.getOldState());
 		assertEquals(6, sc.getNewState());
 
-		assertEquals("TODO: genericRIB.toString()", new GenericRib().toString());
+		assertEquals("GENERIC_RIB|uninitialized", new GenericRib().toString());
 	}
 
 	@Test

@@ -66,6 +66,7 @@ public final class MRTConstants {
 	public static final byte EXT_COMMUNITIES = 16;
 	public static final byte AS4_PATH = 17;
 	public static final byte AS4_AGGREGATOR = 18;
+	public static final byte LARGE_COMMUNITY = 32;
 
 	public static final int ATTRIBUTE_AS_PATH = 0;
 	public static final int ATTRIBUTE_ORIGIN = 1;
@@ -85,6 +86,7 @@ public final class MRTConstants {
 	public static final int ATTRIBUTE_EXT_COMMUNITIES = 15;
 	public static final int ATTRIBUTE_AS4_PATH = 16;
 	public static final int ATTRIBUTE_AS4_AGGREGATOR = 17;
+	public static final int ATTRIBUTE_LARGE_COMMUNITY = 18;
 	public static final int ATTRIBUTE_ASPATHLIMIT = 21;
 	public static final int ATTRIBUTE_TOTAL = 22;
 
@@ -114,6 +116,7 @@ public final class MRTConstants {
 	public static final int RIB_GENERIC_AP = 12;
 
 	public static final int BGP4MP = 16;
+	public static final int BGP4MP_ET = 17;
 	public static final int BGP4MP_STATE_CHANGE = 0;
 	public static final int BGP4MP_MESSAGE = 1;
 	public static final int BGP4MP_ENTRY = 2;

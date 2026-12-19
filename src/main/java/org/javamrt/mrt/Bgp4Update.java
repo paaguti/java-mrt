@@ -22,6 +22,7 @@ public class Bgp4Update extends MRTRecord implements Comparable<Bgp4Update>, Com
 	protected AS peerAS = new AS(0);
 	protected Prefix prefix = null;
 	protected Attributes updateAttr = null;
+	protected long pathId = -1L;
 
 	public Bgp4Update(byte[] header, InetAddress peerIP, AS peerAS,
 			Prefix prefix, Attributes updateAttr) {
@@ -30,15 +31,17 @@ public class Bgp4Update extends MRTRecord implements Comparable<Bgp4Update>, Com
 		this.peerAS = peerAS;
 		this.prefix = prefix;
 		this.updateAttr = updateAttr;
+		this.pathId = (prefix instanceof Nlri nlri) ? nlri.getPathId() : -1L;
 	}
 
 	public Bgp4Update(byte[] header, InetAddress peerIP, AS peerAS,
 			Prefix prefix) {
-		super(header);
-		this.peerIP = peerIP;
-		this.peerAS = peerAS;
-		this.prefix = prefix;
-		this.updateAttr = null;
+		this(header, peerIP, peerAS, prefix, null);
+	}
+
+	@Override
+	public long getPathId() {
+		return this.pathId;
 	}
 
 	@Override
@@ -99,9 +102,6 @@ public class Bgp4Update extends MRTRecord implements Comparable<Bgp4Update>, Com
 		return this.updateAttr;
 	}
 
-	/**
-	 * Order by prefixes, then by peer, and then by time.
-	 */
 	@Override
 	public int compareTo(Bgp4Update other) {
 		Objects.requireNonNull(other, "other");
@@ -126,6 +126,7 @@ public class Bgp4Update extends MRTRecord implements Comparable<Bgp4Update>, Com
 		}
 		if (this.updateType == o.updateType
 				&& this.time == o.time
+				&& this.pathId == o.pathId
 				&& Objects.equals(this.peerIP, o.peerIP)
 				&& Objects.equals(this.prefix, o.prefix)) {
 			if (this instanceof Advertisement) {
@@ -149,7 +150,7 @@ public class Bgp4Update extends MRTRecord implements Comparable<Bgp4Update>, Com
 
 	@Override
 	public int hashCode() {
-		int h = Objects.hash(updateType, time, peerIP, prefix);
+		int h = Objects.hash(updateType, time, pathId, peerIP, prefix);
 		if (this instanceof Advertisement) {
 			h = 31 * h + Objects.hashCode(updateAttr);
 		}

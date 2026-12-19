@@ -27,28 +27,35 @@ public class MpReach implements Attribute {
 
 	MpReach(byte[] buffer, boolean addPath)
 			throws AttributeException, BGPFileReaderException, PrefixMaskException, UnknownHostException {
-		Objects.requireNonNull(buffer, "buffer");
-		if (buffer.length < 4) {
-			throw new AttributeException("MP_REACH buffer too short: %d bytes", buffer.length);
-		}
+		this(Objects.requireNonNull(buffer, "buffer"), 0, buffer.length, addPath);
+	}
 
-		this.afi = RecordAccess.getU16(buffer, 0);
-		this.safi = RecordAccess.getU8(buffer, 2);
-		int nextHopLen = RecordAccess.getU8(buffer, 3);
+	MpReach(byte[] record, int start, int length, boolean addPath)
+			throws AttributeException, BGPFileReaderException, PrefixMaskException, UnknownHostException {
+		Objects.requireNonNull(record, "record");
+		Objects.checkFromIndexSize(start, length, record.length);
+		if (length < 4) {
+			throw new AttributeException("MP_REACH buffer too short: %d bytes", length);
+		}
+		int end = start + length;
+
+		this.afi = RecordAccess.getU16(record, start);
+		this.safi = RecordAccess.getU8(record, start + 2);
+		int nextHopLen = RecordAccess.getU8(record, start + 3);
 
 		if (Debug.compileDebug) {
 			Debug.printf("ATTRIBUTE_MP_REACH: AFI = 0x%04x,SAFI=0x%02x,NHL=%d%n", afi, safi, nextHopLen);
-			Debug.dump(buffer);
+			RecordAccess.dump(Debug.debugStream, record, start, length);
 		}
 
 		if (afi > MRTConstants.AFI_MAX || nextHopLen == 0) {
 			return;
 		}
 
-		int offset = 4;
-		if (offset + nextHopLen > buffer.length) {
+		int offset = start + 4;
+		if (offset + nextHopLen > end) {
 			throw new AttributeException(
-					"MP_REACH nextHopLen %d exceeds buffer length %d", nextHopLen, buffer.length);
+					"MP_REACH nextHopLen %d exceeds buffer length %d", nextHopLen, length);
 		}
 
 		int nhl = (afi == MRTConstants.AFI_IPv6 && nextHopLen == 32) ? 16 : nextHopLen;
@@ -56,31 +63,31 @@ public class MpReach implements Attribute {
 			throw new AttributeException("MP_REACH invalid next-hop length: %d", nextHopLen);
 		}
 
-		nextHop.add(InetAddress.getByAddress(RecordAccess.getBytes(buffer, offset, nhl)));
+		nextHop.add(InetAddress.getByAddress(RecordAccess.getBytes(record, offset, nhl)));
 		offset += nhl;
 		if (nextHopLen == 32) {
-			nextHop.add(InetAddress.getByAddress(RecordAccess.getBytes(buffer, offset, nhl)));
+			nextHop.add(InetAddress.getByAddress(RecordAccess.getBytes(record, offset, nhl)));
 			offset += nhl;
 		}
 
-		if (offset >= buffer.length) {
+		if (offset >= end) {
 			throw new AttributeException("MP_REACH truncated before SNPA count");
 		}
 
-		int snpaNo = RecordAccess.getU8(buffer, offset++);
+		int snpaNo = RecordAccess.getU8(record, offset++);
 		for (int i = 0; i < snpaNo; i++) {
-			if (offset >= buffer.length) {
+			if (offset >= end) {
 				throw new AttributeException("MP_REACH truncated inside SNPA list");
 			}
-			int snpaLen = RecordAccess.getU8(buffer, offset++);
-			if (offset + snpaLen > buffer.length) {
+			int snpaLen = RecordAccess.getU8(record, offset++);
+			if (offset + snpaLen > end) {
 				throw new AttributeException("MP_REACH SNPA length %d exceeds buffer", snpaLen);
 			}
 			offset += snpaLen;
 		}
 
-		while (offset < buffer.length) {
-			Nlri base = new Nlri(buffer, offset, afi, addPath);
+		while (offset < end) {
+			Nlri base = new Nlri(record, offset, end, afi, addPath);
 			offset += base.getOffset();
 			nlriList.add(base);
 		}

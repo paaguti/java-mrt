@@ -21,11 +21,16 @@ public class LocalPref implements Attribute {
 	}
 
 	LocalPref(byte[] buffer) throws AttributeException {
-		Objects.requireNonNull(buffer, "buffer");
-		if (buffer.length != 4) {
-			throw new AttributeException("LOCAL_PREF attribute must be 4 bytes (got %d)", buffer.length);
+		this(Objects.requireNonNull(buffer, "buffer"), 0, buffer.length);
+	}
+
+	LocalPref(byte[] record, int offset, int length) throws AttributeException {
+		Objects.requireNonNull(record, "record");
+		Objects.checkFromIndexSize(offset, length, record.length);
+		if (length != 4) {
+			throw new AttributeException("LOCAL_PREF attribute must be 4 bytes (got %d)", length);
 		}
-		this.localPref = RecordAccess.getU32(buffer, 0);
+		this.localPref = RecordAccess.getU32(record, offset);
 	}
 
 	@Override

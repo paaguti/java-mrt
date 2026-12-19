@@ -23,17 +23,24 @@ public class Community implements Attribute {
 	private static final Community EMPTY = new Community();
 
 	protected final byte[] community;
+	private String cachedString;
 
 	private Community() {
 		this.community = null;
+		this.cachedString = "";
 	}
 
 	public Community(byte[] buffer) throws AttributeException {
-		Objects.requireNonNull(buffer, "buffer");
-		if ((buffer.length % 4) != 0) {
-			throw new AttributeException("COMMUNITY attribute length %d must be a multiple of 4", buffer.length);
+		this(Objects.requireNonNull(buffer, "buffer"), 0, buffer.length);
+	}
+
+	Community(byte[] record, int offset, int length) throws AttributeException {
+		Objects.requireNonNull(record, "record");
+		Objects.checkFromIndexSize(offset, length, record.length);
+		if ((length % 4) != 0) {
+			throw new AttributeException("COMMUNITY attribute length %d must be a multiple of 4", length);
 		}
-		this.community = Arrays.copyOf(buffer, buffer.length);
+		this.community = Arrays.copyOfRange(record, offset, offset + length);
 	}
 
 	public static Community empty() {
@@ -42,8 +49,12 @@ public class Community implements Attribute {
 
 	@Override
 	public String toString() {
+		if (cachedString != null) {
+			return cachedString;
+		}
 		if (community == null || community.length == 0) {
-			return "";
+			cachedString = "";
+			return cachedString;
 		}
 		StringBuilder result = new StringBuilder();
 		int len = community.length;
@@ -66,7 +77,8 @@ public class Community implements Attribute {
 				result.append(' ');
 			}
 		}
-		return result.toString();
+		cachedString = result.toString();
+		return cachedString;
 	}
 
 	public boolean equals(Community other) {

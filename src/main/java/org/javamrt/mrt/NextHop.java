@@ -10,6 +10,8 @@ import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.util.Objects;
 
+import org.javamrt.utils.RecordAccess;
+
 /**
  * Represents the BGP NEXT_HOP path attribute.
  */
@@ -32,11 +34,16 @@ public class NextHop implements Attribute {
 	}
 
 	public NextHop(byte[] buffer) throws AttributeException, UnknownHostException {
-		Objects.requireNonNull(buffer, "buffer");
-		if (buffer.length != 4 && buffer.length != 16) {
-			throw new AttributeException("Invalid NEXT_HOP length %d (must be 4 or 16)", buffer.length);
+		this(Objects.requireNonNull(buffer, "buffer"), 0, buffer.length);
+	}
+
+	NextHop(byte[] record, int offset, int length) throws AttributeException, UnknownHostException {
+		Objects.requireNonNull(record, "record");
+		Objects.checkFromIndexSize(offset, length, record.length);
+		if (length != 4 && length != 16) {
+			throw new AttributeException("Invalid NEXT_HOP length %d (must be 4 or 16)", length);
 		}
-		this.nextHopIA = InetAddress.getByAddress(buffer);
+		this.nextHopIA = InetAddress.getByAddress(RecordAccess.getBytes(record, offset, length));
 	}
 
 	public NextHop(InetAddress nextHopIA) {

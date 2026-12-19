@@ -24,20 +24,26 @@ public class MpUnReach implements Attribute {
 
 	MpUnReach(byte[] buffer, boolean addPath)
 			throws AttributeException, BGPFileReaderException, PrefixMaskException {
-		Objects.requireNonNull(buffer, "buffer");
-		if (buffer.length < 3) {
-			throw new AttributeException("MP_UNREACH buffer too short: %d bytes", buffer.length);
+		this(Objects.requireNonNull(buffer, "buffer"), 0, buffer.length, addPath);
+	}
+
+	MpUnReach(byte[] record, int start, int length, boolean addPath)
+			throws AttributeException, BGPFileReaderException, PrefixMaskException {
+		Objects.requireNonNull(record, "record");
+		Objects.checkFromIndexSize(start, length, record.length);
+		if (length < 3) {
+			throw new AttributeException("MP_UNREACH buffer too short: %d bytes", length);
 		}
 
-		int offset = 0;
-		int len = buffer.length;
-		this.afi = RecordAccess.getU16(buffer, offset);
+		int offset = start;
+		int end = start + length;
+		this.afi = RecordAccess.getU16(record, offset);
 		offset += 2;
-		this.safi = RecordAccess.getU8(buffer, offset++);
+		this.safi = RecordAccess.getU8(record, offset++);
 
 		StringBuilder sb = new StringBuilder();
-		while (len > offset) {
-			Nlri base = new Nlri(buffer, offset, afi, addPath);
+		while (end > offset) {
+			Nlri base = new Nlri(record, offset, end, afi, addPath);
 			offset += base.getOffset();
 			nlriList.add(base);
 			sb.append(base).append(' ');

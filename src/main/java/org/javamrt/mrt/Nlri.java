@@ -19,15 +19,20 @@ public class Nlri extends Prefix {
 
 	public Nlri(byte[] record, int offset, int afi, boolean addPath)
 			throws BGPFileReaderException, PrefixMaskException {
+		this(Objects.requireNonNull(record, "record"), offset, record.length, afi, addPath);
+	}
+
+	Nlri(byte[] record, int offset, int end, int afi, boolean addPath)
+			throws BGPFileReaderException, PrefixMaskException {
 		Objects.requireNonNull(record, "record");
-		if (offset < 0) {
-			throw new BGPFileReaderException("NLRI: negative offset: " + offset);
+		if (offset < 0 || end > record.length || offset > end) {
+			throw new BGPFileReaderException("NLRI: invalid bounds offset=" + offset + ", end=" + end);
 		}
 
 		int pos = offset;
 		long parsedPathId = -1;
 		if (addPath) {
-			if (pos + 4 > record.length) {
+			if (pos + 4 > end) {
 				throw new BGPFileReaderException("NLRI: truncated ADD-PATH ID at offset " + pos);
 			}
 			parsedPathId = RecordAccess.getU32(record, pos);
@@ -43,7 +48,7 @@ public class Nlri extends Prefix {
 			throw new BGPFileReaderException("NLRI: unknown Address Family: " + afi);
 		}
 
-		if (pos >= record.length) {
+		if (pos >= end) {
 			throw new BGPFileReaderException("NLRI: truncated prefix length at offset " + pos);
 		}
 
@@ -54,7 +59,7 @@ public class Nlri extends Prefix {
 		}
 
 		int prefixBytes = (maskLen > 0) ? ((maskLen - 1) / 8 + 1) : 0;
-		if (pos + prefixBytes > record.length) {
+		if (pos + prefixBytes > end) {
 			throw new BGPFileReaderException(
 					"NLRI: truncated prefix bytes (" + prefixBytes + " needed at offset " + pos + ")");
 		}
