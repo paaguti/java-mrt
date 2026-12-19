@@ -64,7 +64,11 @@ class PrefixAndNlriTest {
 		assertEquals("192.0.2.0/24:42", n2.toString());
 		assertEquals(8, n2.getOffset());
 		assertEquals(42L, n2.getPathId());
-		assertNotEquals(n1, n2);
+		assertTrue(n2.hasPathId());
+		// Prefix/Nlri equality is symmetric on the CIDR prefix itself
+		assertEquals(n1, n2);
+		assertEquals(n2, n1);
+		assertNotEquals(n1.getPathId(), n2.getPathId());
 
 		// Malformed NLRI: maskLen=255 for IPv4 must throw BGPFileReaderException (not AIOOBE!)
 		assertThrows(BGPFileReaderException.class,

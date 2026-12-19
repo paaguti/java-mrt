@@ -28,7 +28,21 @@ public class GenericRib extends TableDumpv2 {
 			InetAddress peer,
 			AS peerAs,
 			Attributes attributes) {
-		super(view, sequence, prefix, origTime, peer, peerAs, attributes, safi);
+		this(view, sequence, afi, safi, prefix, origTime, peer, peerAs, attributes,
+				(prefix instanceof Nlri nlri) ? nlri.getPathId() : -1L);
+	}
+
+	protected GenericRib(int view,
+			int sequence,
+			int afi,
+			int safi,
+			Prefix prefix,
+			long origTime,
+			InetAddress peer,
+			AS peerAs,
+			Attributes attributes,
+			long pathId) {
+		super(view, sequence, prefix, origTime, peer, peerAs, attributes, safi, pathId);
 		this.afi = afi;
 	}
 

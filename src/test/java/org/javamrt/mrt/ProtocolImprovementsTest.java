@@ -65,34 +65,39 @@ class ProtocolImprovementsTest {
 		writeHeader(out, 100L, MRTConstants.TABLE_DUMP_v2, MRTConstants.RIB_IPV4_MULTICAST, m4.size());
 		out.write(m4.toByteArray());
 
-		// RIB_IPV6_MULTICAST_ADDPATH (subtype 11)
+		// RIB_IPV6_MULTICAST_ADDPATH (subtype 11, RFC 8050 §4 per-entry Path Identifier)
 		ByteArrayOutputStream m6ap = new ByteArrayOutputStream();
 		DataOutputStream dm6 = new DataOutputStream(m6ap);
 		dm6.writeInt(2);
-		dm6.writeInt(77); // pathId
 		dm6.writeByte(32);
 		dm6.write(new byte[]{(byte) 0xff, 0x0e, 0x00, 0x00});
-		dm6.writeShort(1);
+		dm6.writeShort(2); // 2 entries for same prefix with different pathIds!
 		dm6.writeShort(0);
 		dm6.writeInt(100);
+		dm6.writeInt(77); // entry 0 pathId
+		dm6.writeShort(originAttr.length);
+		dm6.write(originAttr);
+		dm6.writeShort(0);
+		dm6.writeInt(101);
+		dm6.writeInt(88); // entry 1 pathId
 		dm6.writeShort(originAttr.length);
 		dm6.write(originAttr);
 		dm6.flush();
 		writeHeader(out, 100L, MRTConstants.TABLE_DUMP_v2, MRTConstants.RIB_IPV6_MULTICAST_ADDPATH, m6ap.size());
 		out.write(m6ap.toByteArray());
 
-		// RIB_GENERIC_AP (subtype 12)
+		// RIB_GENERIC_AP (subtype 12, RFC 8050 §4 per-entry Path Identifier)
 		ByteArrayOutputStream gen = new ByteArrayOutputStream();
 		DataOutputStream dg = new DataOutputStream(gen);
 		dg.writeInt(3);
 		dg.writeShort(MRTConstants.AFI_IPv4);
 		dg.writeByte(MRTConstants.SAFI_UNICAST_MULTICAST);
-		dg.writeInt(99); // pathId
 		dg.writeByte(16);
 		dg.write(new byte[]{10, 20});
 		dg.writeShort(1);
 		dg.writeShort(0);
 		dg.writeInt(100);
+		dg.writeInt(99); // pathId
 		dg.writeShort(originAttr.length);
 		dg.write(originAttr);
 		dg.flush();
@@ -101,7 +106,7 @@ class ProtocolImprovementsTest {
 
 		try (BGPFileReader reader = new BGPFileReader(new ByteArrayInputStream(stream.toByteArray()))) {
 			List<MRTRecord> records = reader.stream().toList();
-			assertEquals(3, records.size());
+			assertEquals(4, records.size());
 
 			TableDumpv2 r1 = (TableDumpv2) records.get(0);
 			assertTrue(r1.isMulticast());
@@ -113,13 +118,17 @@ class ProtocolImprovementsTest {
 			assertTrue(r2.isMulticast());
 			assertTrue(r2.hasPathId());
 			assertEquals(77L, r2.getPathId());
-			assertEquals("ff0e::/32:77", r2.getPrefix().toString());
+			assertTrue(r2.toString().contains("|ff0e::/32:77|"));
 
-			GenericRib r3 = (GenericRib) records.get(2);
-			assertEquals(MRTConstants.AFI_IPv4, r3.getAfi());
-			assertEquals(MRTConstants.SAFI_UNICAST_MULTICAST, r3.getSafi());
-			assertEquals(99L, r3.getPathId());
-			assertEquals("10.20.0.0/16:99", r3.getPrefix().toString());
+			TableDumpv2 r3 = (TableDumpv2) records.get(2);
+			assertEquals(88L, r3.getPathId());
+			assertTrue(r3.toString().contains("|ff0e::/32:88|"));
+
+			GenericRib r4 = (GenericRib) records.get(3);
+			assertEquals(MRTConstants.AFI_IPv4, r4.getAfi());
+			assertEquals(MRTConstants.SAFI_UNICAST_MULTICAST, r4.getSafi());
+			assertEquals(99L, r4.getPathId());
+			assertTrue(r4.toString().contains("|10.20.0.0/16:99|"));
 		}
 	}
 

@@ -573,7 +573,8 @@ public class BGPFileReader implements Closeable, Iterable<MRTRecord> {
 		int offset = 0;
 		long sequenceNo = RecordAccess.getU32(this.record, offset);
 		offset = 4;
-		Nlri nlri = new Nlri(this.record, offset, nlriType, addPath);
+		// Per RFC 8050 section 4, the RIB header NLRI has no Path Identifier; it appears per RIB entry.
+		Nlri nlri = new Nlri(this.record, offset, nlriType, false);
 		offset += nlri.getOffset();
 
 		readTableDumpv2Entries(sequenceNo, nlriType, safi, nlri, offset, addPath, false);
@@ -591,9 +592,9 @@ public class BGPFileReader implements Closeable, Iterable<MRTRecord> {
 		offset += 4;
 		int afi = RecordAccess.getU16(this.record, offset);
 		offset += 2;
-		int safi = RecordAccess.getU8(this.record, offset++);
+		int safi = RecordAccess.getU8(record, offset++);
 
-		Nlri nlri = new Nlri(this.record, offset, afi, addPath);
+		Nlri nlri = new Nlri(this.record, offset, afi, false);
 		offset += nlri.getOffset();
 
 		readTableDumpv2Entries(sequenceNo, afi, safi, nlri, offset, addPath, true);
@@ -620,8 +621,9 @@ public class BGPFileReader implements Closeable, Iterable<MRTRecord> {
 					"TABLE_DUMP_V2 entryCount " + entryCount + " exceeds maxEntryCount " + maxEntryCount, header);
 		}
 
+		int entryHeaderLen = addPath ? 12 : 8;
 		for (int i = 0; i < entryCount; i++) {
-			if (offset + 8 > this.record.length) {
+			if (offset + entryHeaderLen > this.record.length) {
 				throw new BGPFileReaderException("Truncated TABLE_DUMP_V2 RIB entry " + i, header);
 			}
 			int peerIndex = RecordAccess.getU16(this.record, offset);
@@ -630,7 +632,13 @@ public class BGPFileReader implements Closeable, Iterable<MRTRecord> {
 						"Invalid peerIndex " + peerIndex + " (peerCount=" + peerIP.length + ")", header);
 			}
 			offset += 2;
-			offset += 4; // originated time
+			long origTime = RecordAccess.getU32(this.record, offset);
+			offset += 4;
+			long entryPathId = -1L;
+			if (addPath) {
+				entryPathId = RecordAccess.getU32(this.record, offset);
+				offset += 4;
+			}
 			int attrLen = RecordAccess.getU16(this.record, offset);
 			offset += 2;
 			if (offset + attrLen > this.record.length) {
@@ -647,20 +655,22 @@ public class BGPFileReader implements Closeable, Iterable<MRTRecord> {
 						afi,
 						safi,
 						nlri,
-						time,
+						origTime,
 						peerIP[peerIndex],
 						peerAS[peerIndex],
-						attributes));
+						attributes,
+						entryPathId));
 			} else {
 				recordFifo.add(new TableDumpv2(
 						1,
 						(int) (sequenceNo & 0xffff),
 						nlri,
-						time,
+						origTime,
 						peerIP[peerIndex],
 						peerAS[peerIndex],
 						attributes,
-						safi));
+						safi,
+						entryPathId));
 			}
 		}
 	}

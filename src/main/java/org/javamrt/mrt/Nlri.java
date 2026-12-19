@@ -94,23 +94,7 @@ public class Nlri extends Prefix {
 		return pathId;
 	}
 
-	@Override
-	public boolean equals(Object o) {
-		if (this == o) {
-			return true;
-		}
-		if (!super.equals(o)) {
-			return false;
-		}
-		if (o instanceof Nlri other) {
-			return this.pathId == other.pathId;
-		}
-		return this.pathId == -1;
-	}
-
-	@Override
-	public int hashCode() {
-		int h = super.hashCode();
-		return (pathId == -1) ? h : (31 * h + Long.hashCode(pathId));
+	public boolean hasPathId() {
+		return pathId != -1L;
 	}
 }

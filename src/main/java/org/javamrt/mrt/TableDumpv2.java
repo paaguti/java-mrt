@@ -37,6 +37,19 @@ public class TableDumpv2 extends TableDump {
 		this.type = "TABLE_DUMP2";
 	}
 
+	protected TableDumpv2(int view,
+			int sequence,
+			Prefix prefix,
+			long origTime,
+			InetAddress peer,
+			AS peerAs,
+			Attributes attributes,
+			int safi,
+			long pathId) {
+		super(view, sequence, prefix, origTime, peer, peerAs, attributes, safi, pathId);
+		this.type = "TABLE_DUMP2";
+	}
+
 	TableDumpv2(byte[] header, byte[] record, int subtype) throws Exception {
 		super(header, record, subtype);
 		this.type = "TABLE_DUMP2";

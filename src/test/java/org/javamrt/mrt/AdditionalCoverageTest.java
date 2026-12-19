@@ -177,17 +177,17 @@ class AdditionalCoverageTest {
 		writeHeader(out, 20, MRTConstants.TABLE_DUMP_v2, MRTConstants.PEER_INDEX_TABLE, idx.size());
 		out.write(idx.toByteArray());
 
-		// RIB_IPV6_UNICAST_ADDPATH
+		// RIB_IPV6_UNICAST_ADDPATH (RFC 8050 §4: Path Identifier inside each RIB entry)
 		ByteArrayOutputStream rib6 = new ByteArrayOutputStream();
 		DataOutputStream dr = new DataOutputStream(rib6);
-		dr.writeInt(1);
-		dr.writeInt(42); // pathId
-		dr.writeByte(32);
+		dr.writeInt(1); // seq
+		dr.writeByte(32); // prefixLen
 		dr.write(new byte[]{0x20, 0x01, 0x0d, (byte) 0xb8});
-		dr.writeShort(1);
-		dr.writeShort(0);
-		dr.writeInt(20);
-		dr.writeShort(4);
+		dr.writeShort(1); // entryCount
+		dr.writeShort(0); // peerIndex
+		dr.writeInt(20); // origTime
+		dr.writeInt(42); // pathId per entry
+		dr.writeShort(4); // attrLen
 		dr.write(new byte[]{0x40, MRTConstants.ORIGIN, 1, 0});
 		dr.flush();
 		writeHeader(out, 20, MRTConstants.TABLE_DUMP_v2, MRTConstants.RIB_IPV6_UNICAST_ADDPATH, rib6.size());
@@ -200,7 +200,8 @@ class AdditionalCoverageTest {
 			MRTRecord rec = reader.readNext();
 			assertInstanceOf(TableDumpv2.class, rec);
 			assertTrue(((TableDumpv2) rec).isIPv6());
-			assertEquals("2001:db8::/32:42", rec.getPrefix().toString());
+			assertEquals(42L, rec.getPathId());
+			assertTrue(rec.toString().contains("2001:db8::/32:42"));
 			assertEquals(0x01020304L, reader.getCollectorBgpId());
 		}
 
